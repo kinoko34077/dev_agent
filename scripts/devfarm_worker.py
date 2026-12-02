@@ -1303,6 +1303,12 @@ def run_worker(
         ),
         max_output_tokens=max_output_tokens,
     )
+    # File egress admission covers the pinned source bytes, not the task
+    # objective, requirements, repair instructions or other request fields
+    # added afterward. Reuse the existing secret scanner on the final payload
+    # without replacing the file-manifest evidence or authorizing new egress.
+    if contains_secret_candidate(json.dumps(request.to_dict(), ensure_ascii=False, allow_nan=False)):
+        raise DevFarmError("worker model request contains a secret candidate")
     dispatch = host_dispatch or HostProviderDispatch(provider)
     if dispatch.provider_identity["provider_id"] not in {provider_id, "resource-router"}:
         raise DevFarmError("Host dispatch provider identity does not match the admitted Worker provider")

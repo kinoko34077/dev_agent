@@ -119,6 +119,23 @@ def test_worker_feasibility_blocks_oversized_input_before_provider_request(tmp_p
     assert result["worker_metrics"]["manifest_sha256"] == canonical_digest(validate_manifest(manifest))
 
 
+@pytest.mark.parametrize("field", ["objective", "requirements", "acceptance"])
+def test_worker_rejects_secret_in_final_non_file_request_before_dispatch(tmp_path, field) -> None:
+    root, manifest_path = _workspace(tmp_path, prepare=False)
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    # Synthetic marker only; the input file is unchanged and clean.
+    marker = "Bearer " + "SYNTHETIC_ONLY_NOT_A_CREDENTIAL"
+    manifest[field] = marker if field == "objective" else [marker]
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    provider = _WorkerProvider({"file_replacements": {"tests/v2/test_target.py": ["value = 2"]}})
+
+    with pytest.raises(DevFarmError, match="worker model request contains a secret candidate") as exc:
+        run_worker(root, manifest_path, provider=provider)
+
+    assert provider.request_count == 0
+    assert marker not in str(exc.value)
+
+
 def test_manifest_rejects_unknown_worker_output_mode(tmp_path) -> None:
     _root, manifest_path = _workspace(tmp_path, prepare=False)
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
