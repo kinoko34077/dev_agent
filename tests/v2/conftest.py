@@ -174,10 +174,11 @@ def _stub_provider_class_identity(request, monkeypatch):
 
 
 
-def _historical_review_clock():
+def _historical_review_clock(reviewed_at=None):
     # Test-only historical positive admission fixture; review and update when
     # the canonical fixture evidence changes. No real wall clock is modified.
-    reviewed_at = datetime(2026, 10, 5, 12, 0, tzinfo=timezone.utc)
+    if reviewed_at is None:
+        reviewed_at = datetime(2026, 10, 5, 12, 0, tzinfo=timezone.utc)
 
     class _ReviewedDatetime(datetime):
         @classmethod
@@ -222,22 +223,19 @@ def _historical_billing_review_clock(request, monkeypatch):
         return
     import src.dev_agent.resources.billing_catalog as billing_catalog
 
-    # Historical positive fixtures intentionally represent the Oct 5 review.
-    # If canonical fixture profiles are renewed or replaced, revisit this
-    # instant and the dependent synthetic expectations rather than extending
-    # real billing authority to keep tests green.
-    _HistoricalBillingDatetime, review_instant = _historical_review_clock()
-
-    use_current_catalog = request.node.get_closest_marker("current_billing_catalog") is not None
-    if not use_current_catalog:
-        monkeypatch.setattr(billing_catalog, "datetime", _HistoricalBillingDatetime)
+    # Tests that model the November catalog use its recorded review window,
+    # not today's date. Retain the separate Oct 5 legacy fixtures unchanged.
+    # Neither historical instant is a claim of current Provider entitlement.
+    snapshot_catalog = request.node.get_closest_marker("current_billing_catalog") is not None
+    snapshot_instant = datetime(2026, 11, 4, 12, 0, tzinfo=timezone.utc) if snapshot_catalog else None
+    _HistoricalBillingDatetime, review_instant = _historical_review_clock(snapshot_instant)
+    monkeypatch.setattr(billing_catalog, "datetime", _HistoricalBillingDatetime)
 
     # Routing independently rechecks trusted billing expiration at dispatch.
     # Its module-specific datetime is isolated for fixture-based admissions;
     # live quota/health age calculations use time.time() unchanged.
     import src.dev_agent.resources.router as router_module
-    if not use_current_catalog:
-        monkeypatch.setattr(router_module, "datetime", _HistoricalBillingDatetime)
+    monkeypatch.setattr(router_module, "datetime", _HistoricalBillingDatetime)
 
     # The development Worker activation policy also captures a default
     # observation time in its constructor, separately from billing lookup.
@@ -248,7 +246,7 @@ def _historical_billing_review_clock(request, monkeypatch):
     original_activation_init = DevFarmActivationPolicy.__init__
 
     def _fixture_activation_init(self, *args, **kwargs):
-        if kwargs.get("now") is None and not use_current_catalog:
+        if kwargs.get("now") is None:
             kwargs["now"] = review_instant
         return original_activation_init(self, *args, **kwargs)
 
