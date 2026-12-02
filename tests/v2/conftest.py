@@ -251,6 +251,7 @@ def _historical_billing_review_clock(request, monkeypatch):
         return original_activation_init(self, *args, **kwargs)
 
     monkeypatch.setattr(DevFarmActivationPolicy, "__init__", _fixture_activation_init)
+    return review_instant
 
 
 @pytest.fixture(autouse=True)
