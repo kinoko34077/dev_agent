@@ -309,7 +309,7 @@ def test_current_free_models_survive_candidate_bound_and_reach_admission():
 
 
 @pytest.mark.current_billing_catalog
-def test_live_discovery_admits_exact_openrouter_free_candidate(monkeypatch):
+def test_live_discovery_admits_exact_openrouter_free_candidate(monkeypatch, _historical_billing_review_clock):
     from datetime import timedelta
 
     binding = OperationProviderBinding(
@@ -321,7 +321,7 @@ def test_live_discovery_admits_exact_openrouter_free_candidate(monkeypatch):
         quota_domain="openrouter:account",
         expand_discovered_models=True,
     )
-    now = datetime.now(timezone.utc)
+    now = _historical_billing_review_clock
     document = {
         "schema_version": 1,
         "entries": [
