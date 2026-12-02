@@ -250,8 +250,8 @@ def test_unqualified_free_remote_without_text_capability_evidence_is_not_admitte
 
 
 @pytest.mark.current_billing_catalog
-def test_current_free_models_survive_candidate_bound_and_reach_admission():
-    now = datetime.now(timezone.utc)
+def test_current_free_models_survive_candidate_bound_and_reach_admission(_historical_billing_review_clock):
+    now = _historical_billing_review_clock
     current = now.isoformat()
     expires = (now.replace(year=now.year + 1)).isoformat()
     free_models = (
