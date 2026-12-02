@@ -342,12 +342,29 @@ def test_security_billing_clock_remains_real():
     )
     assert profile.is_current() is False
     assert profile.is_current(now=datetime.now(timezone.utc)) is False
-    # The reviewed free-tier catalog was refreshed. Security-marked tests use
-    # the real clock and must observe the current exact model/binding fact.
-    profile = profile_for("gemini", "gemini:core", "gemini-3.8-flash")
-    assert profile is not None
-    assert profile.is_current()
-    assert profile.no_charge_guaranteed is True
+    # Production lookup must reflect the actual validity window, including
+    # denial after expiry. A historical snapshot is not current entitlement.
+    from src.dev_agent.resources.billing_catalog import TRUSTED_RESOURCE_CATALOG
+    identity = ("gemini", "gemini:core", "gemini-3.8-flash")
+    stored = TRUSTED_RESOURCE_CATALOG[identity]
+    observed_now = datetime.now(timezone.utc)
+    assert stored.no_charge_guaranteed is True
+    assert profile_for(*identity) == (stored if stored.is_current(now=observed_now) else None)
+
+
+@pytest.mark.security
+def test_reviewed_billing_profile_expiry_boundary_is_exclusive():
+    from src.dev_agent.resources.billing_catalog import TRUSTED_RESOURCE_CATALOG
+    from datetime import timedelta
+
+    profile = TRUSTED_RESOURCE_CATALOG[("gemini", "gemini:core", "gemini-3.8-flash")]
+    start = datetime.fromisoformat(profile.verified_at)
+    expiry = datetime.fromisoformat(profile.expires_at)
+    assert not profile.is_current(now=start - timedelta(microseconds=1))
+    assert profile.is_current(now=start)
+    assert profile.is_current(now=expiry - timedelta(microseconds=1))
+    assert not profile.is_current(now=expiry)
+    assert not profile.is_current(now=expiry + timedelta(microseconds=1))
 
 @pytest.mark.current_billing_catalog
 def test_cloudflare_public_pricing_review_cannot_renew_account_billing_authority():
