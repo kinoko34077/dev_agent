@@ -48,6 +48,7 @@ from scripts.devfarm_repository import git_bytes, git_process, read_json
 from src.dev_agent.security.egress import (
     EgressManifest,
     contains_secret_candidate,
+    contains_secret_candidate_in_value,
 )
 from scripts.devfarm_metrics import WorkerMetricsError, WorkerMetricsStore
 from scripts.devfarm_artifacts import (
@@ -1303,6 +1304,15 @@ def run_worker(
         ),
         max_output_tokens=max_output_tokens,
     )
+    # File egress admission covers the pinned source bytes, not the task
+    # objective, requirements, repair instructions or other request fields
+    # added afterward. Reuse the existing secret scanner on the final payload
+    # without replacing the file-manifest evidence or authorizing new egress.
+    request_payload = request.to_dict()
+    if contains_secret_candidate_in_value(request_payload) or contains_secret_candidate(
+        json.dumps(request_payload, ensure_ascii=False, allow_nan=False)
+    ):
+        raise DevFarmError("worker model request contains a secret candidate")
     dispatch = host_dispatch or HostProviderDispatch(provider)
     if dispatch.provider_identity["provider_id"] not in {provider_id, "resource-router"}:
         raise DevFarmError("Host dispatch provider identity does not match the admitted Worker provider")

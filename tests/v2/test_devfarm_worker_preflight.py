@@ -119,6 +119,48 @@ def test_worker_feasibility_blocks_oversized_input_before_provider_request(tmp_p
     assert result["worker_metrics"]["manifest_sha256"] == canonical_digest(validate_manifest(manifest))
 
 
+@pytest.mark.parametrize("field", ["objective", "requirements", "acceptance"])
+@pytest.mark.parametrize("prefix", ["", "Context\n", "Context\r\n"])
+@pytest.mark.parametrize("mode", ["full_result", "minimal_file_replacement", "localized_file_edit"])
+def test_worker_rejects_secret_in_final_non_file_request_before_dispatch(tmp_path, field, prefix, mode) -> None:
+    root, manifest_path = _workspace(tmp_path, prepare=False)
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    # Synthetic marker only; the input file is unchanged and clean.
+    marker = "Bearer " + "SYNTHETIC_ONLY_NOT_A_CREDENTIAL"
+    manifest[field] = prefix + marker if field == "objective" else [prefix + marker]
+    manifest["output_contract"] = {"format": "json", "mode": mode}
+    if mode == "localized_file_edit":
+        manifest["output_contract"]["expected_output_chars"] = 512
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    provider = _WorkerProvider({"file_replacements": {"tests/v2/test_target.py": ["value = 2"]}})
+
+    with pytest.raises(DevFarmError, match="worker model request contains a secret candidate") as exc:
+        run_worker(root, manifest_path, provider=provider)
+
+    assert provider.request_count == 0
+    assert marker not in str(exc.value)
+
+
+def test_clean_localized_worker_reaches_provider(tmp_path) -> None:
+    root, manifest_path = _workspace(tmp_path, prepare=False)
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["output_contract"] = {
+        "format": "json", "mode": "localized_file_edit", "expected_output_chars": 512,
+    }
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    provider = _WorkerProvider({
+        "file_edits": [{
+            "path": "tests/v2/test_target.py", "start_line": 2, "end_line": 2,
+            "expected_lines": ["    assert True"],
+            "replacement_lines": ["    assert False"],
+        }]
+    })
+    result = run_worker(root, manifest_path, provider=provider)
+    assert provider.request_count == 1
+    assert result["status"] == "completed"
+    assert result["worker_metrics"]["host_generated_patch"] == "localized_file_edits"
+
+
 def test_manifest_rejects_unknown_worker_output_mode(tmp_path) -> None:
     _root, manifest_path = _workspace(tmp_path, prepare=False)
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))

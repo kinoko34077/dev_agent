@@ -163,10 +163,15 @@ def test_model_request_egress_attaches_digest_without_retaining_prompt_content()
     assert "content" not in str(serialized).lower()
 
 
-def test_model_request_egress_rejects_secret_shaped_prompt_content() -> None:
+@pytest.mark.parametrize("content", [
+    "api_key=super-secret-value",
+    "Context\nBearer SYNTHETIC_ONLY_NOT_A_CREDENTIAL",
+    "Context\r\nBearer SYNTHETIC_ONLY_NOT_A_CREDENTIAL",
+])
+def test_model_request_egress_rejects_secret_shaped_prompt_content(content) -> None:
     request = ModelRequest(
         task_id=str(uuid4()),
-        messages=[{"role": "user", "content": "api_key=super-secret-value"}],
+        messages=[{"role": "user", "content": content}],
     )
 
     with pytest.raises(EgressValidationError, match="secret candidate"):
