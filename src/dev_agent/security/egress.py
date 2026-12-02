@@ -496,6 +496,20 @@ def contains_secret_candidate(value: str) -> bool:
     return any(pattern.search(value) for pattern in AuditRecorder.SECRET_PATTERNS)
 
 
+def contains_secret_candidate_in_value(value: Any) -> bool:
+    """Inspect decoded JSON strings before escaping obscures word boundaries."""
+    if isinstance(value, str):
+        return contains_secret_candidate(value)
+    if isinstance(value, Mapping):
+        return any(
+            contains_secret_candidate_in_value(key) or contains_secret_candidate_in_value(child)
+            for key, child in value.items()
+        )
+    if isinstance(value, (list, tuple)):
+        return any(contains_secret_candidate_in_value(child) for child in value)
+    return False
+
+
 def attach_model_request_egress(
     request: ModelRequest,
     *,
@@ -519,8 +533,11 @@ def attach_model_request_egress(
     metadata.pop("egress_manifest_sha256", None)
     metadata.pop("egress_manifest_policy", None)
     unsigned_request = replace(request, metadata=metadata)
+    payload = unsigned_request.to_dict()
+    if contains_secret_candidate_in_value(payload):
+        raise EgressValidationError("model request egress rejected: secret candidate")
     encoded = json.dumps(
-        unsigned_request.to_dict(),
+        payload,
         ensure_ascii=False,
         sort_keys=True,
         separators=(",", ":"),
@@ -573,4 +590,5 @@ __all__ = [
     "attach_model_request_egress",
     "build_egress_manifest",
     "contains_secret_candidate",
+    "contains_secret_candidate_in_value",
 ]
