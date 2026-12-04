@@ -8,7 +8,7 @@ import sqlite3
 
 
 SCHEMA_VERSION = 5
-VALID_STATES = {"queued", "leased", "waiting", "completed", "failed"}
+VALID_STATES = {"queued", "leased", "waiting", "completed", "failed", "cancelled"}
 REQUIRED_TABLES = {"queue_items", "scheduler_control", "scheduler_schema_meta"}
 
 
@@ -53,7 +53,9 @@ def validate_scheduler_queue(path: str | Path) -> tuple[bool, str]:
                     return False, f"scheduler queue wake_at is invalid: {task_id}"
                 if wake_reason is not None and (not isinstance(wake_reason, str) or not wake_reason.strip()):
                     return False, f"scheduler queue wake_reason is invalid: {task_id}"
-                if state == "waiting" and (wake_at is None) != (wake_reason is None):
+                # Event waits have a reason but deliberately no deadline; legacy
+                # untimed waits have neither. A timed wait always needs a reason.
+                if state == "waiting" and wake_at is not None and wake_reason is None:
                     return False, f"scheduler queue wake metadata is incomplete: {task_id}"
                 if state != "waiting" and (wake_at is not None or wake_reason is not None):
                     return False, f"scheduler queue non-waiting item retains wake fields: {task_id}"
