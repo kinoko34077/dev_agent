@@ -10,7 +10,8 @@ request is free or off-peak.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
+import math
 from typing import Callable
 from urllib.parse import urlparse
 
@@ -20,6 +21,15 @@ _PEAK_WINDOWS_UTC: tuple[tuple[time, time], ...] = (
     (time(1, 0), time(4, 0)),
     (time(6, 0), time(10, 0)),
 )
+
+
+def _finite_positive(value: object) -> bool:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value) and value > 0
+    except OverflowError:
+        return False
 
 
 def _utc(value: datetime, name: str) -> datetime:
@@ -91,7 +101,8 @@ class DeepSeekPricingGuard:
 
     A weekday peak window is treated as blocking even when a holiday might
     exempt it: no holiday calendar is silently inferred.  Callers must pass a
-    finite request window; an unknown or over-large window fails closed.
+    finite positive request window; an unknown or over-large window fails
+    closed. The complete interval must be covered by current pricing evidence.
     """
 
     def __init__(
@@ -101,8 +112,8 @@ class DeepSeekPricingGuard:
         now: Callable[[], datetime] | None = None,
         max_request_seconds: float = 300.0,
     ) -> None:
-        if isinstance(max_request_seconds, bool) or not isinstance(max_request_seconds, (int, float)) or max_request_seconds < 0:
-            raise ValueError("max_request_seconds must be a finite non-negative number")
+        if not _finite_positive(max_request_seconds):
+            raise ValueError("max_request_seconds must be finite and positive")
         self.calendar = calendar
         self._now = now or (lambda: datetime.now(timezone.utc))
         self.max_request_seconds = float(max_request_seconds)
@@ -115,13 +126,18 @@ class DeepSeekPricingGuard:
     def evaluate(
         self,
         *,
-        started_at: datetime,
+        started_at: datetime | None = None,
         duration_seconds: float | int | None,
     ) -> DeepSeekPricingDecision:
         try:
-            started = _utc(started_at, "started_at")
             current = self.current_time()
-        except ValueError:
+            # Dispatch evaluates the guard's clock once. Explicit timestamps
+            # are accepted only when they describe that same instant, never
+            # as a caller-controlled way to move a billing window.
+            if started_at is not None and _utc(started_at, "started_at") != current:
+                return self._blocked("deepseek_clock_unknown")
+            started = current
+        except (ValueError, OverflowError, TypeError):
             return self._blocked("deepseek_clock_unknown")
         calendar = self.calendar
         if calendar is None:
@@ -131,11 +147,23 @@ class DeepSeekPricingGuard:
                 "deepseek_pricing_calendar_stale",
                 calendar=calendar,
             )
-        if isinstance(duration_seconds, bool) or not isinstance(duration_seconds, (int, float)):
+        if not _finite_positive(duration_seconds) or duration_seconds > self.max_request_seconds:
             return self._blocked("deepseek_request_window_unknown", calendar=calendar)
-        if duration_seconds < 0 or duration_seconds > self.max_request_seconds:
+        try:
+            # Round upward to microseconds so a positive sub-resolution
+            # duration or fractional end cannot shrink the billing interval.
+            numerator, denominator = duration_seconds.as_integer_ratio()
+            microseconds = (numerator * 1_000_000 + denominator - 1) // denominator
+            interval = timedelta(microseconds=microseconds)
+            end = started + interval
+        except (OverflowError, ValueError):
             return self._blocked("deepseek_request_window_unknown", calendar=calendar)
-        end = started + timedelta(seconds=float(duration_seconds))
+        if end <= started:
+            return self._blocked("deepseek_request_window_unknown", calendar=calendar)
+        # Half-open billing interval [started, end). Evidence must cover it
+        # all; a successful preflight at start alone is not sufficient.
+        if end > calendar.expires_at:
+            return self._blocked("deepseek_pricing_calendar_stale", calendar=calendar)
         next_safe: datetime | None = None
         cursor = started.date()
         last_day = end.date()
@@ -148,6 +176,8 @@ class DeepSeekPricingGuard:
                         next_safe = peak_end
                         break
             if next_safe is not None:
+                break
+            if cursor == last_day:
                 break
             cursor += timedelta(days=1)
         if next_safe is not None:

@@ -240,7 +240,6 @@ class ResourceControlPlane:
                 wake_reason="deepseek_pricing_calendar_unavailable",
             )
         decision = guard.evaluate(
-            started_at=guard.current_time(),
             duration_seconds=request.metadata.get("deepseek_request_window_seconds"),
         )
         if not decision.allowed:
