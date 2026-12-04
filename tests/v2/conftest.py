@@ -254,6 +254,15 @@ def _historical_billing_review_clock(request, monkeypatch):
     return review_instant
 
 
+@pytest.fixture
+def historical_benchmark_review_clock(monkeypatch, _historical_billing_review_clock):
+    """Opt-in for tests asserting ranking from the dated review snapshot."""
+    import src.dev_agent.resources.model_benchmarks as benchmark_module
+
+    historical_datetime, _ = _historical_review_clock(_historical_billing_review_clock)
+    monkeypatch.setattr(benchmark_module, "datetime", historical_datetime)
+
+
 @pytest.fixture(autouse=True)
 def _synthetic_worker_billing_profiles(request, monkeypatch):
     """Admit only the exact fake Cloudflare identity in opted-in DevFarm tests.

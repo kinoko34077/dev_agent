@@ -1057,7 +1057,9 @@ def test_operation_registers_exact_free_remote_candidate_without_qualification(t
 
 
 @pytest.mark.current_billing_catalog
-def test_operation_open_keeps_unqualified_free_remote_as_warning_candidate(tmp_path, monkeypatch):
+def test_operation_open_keeps_unqualified_free_remote_as_warning_candidate(
+    tmp_path, monkeypatch, historical_benchmark_review_clock
+):
     from types import SimpleNamespace
 
     from src.dev_agent.resources.model_evidence import DEFAULT_MODEL_EVIDENCE_DIRECTORY
