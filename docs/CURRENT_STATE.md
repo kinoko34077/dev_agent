@@ -33,13 +33,16 @@ pricing evidence denies. The 15-minute cutoff is not an upstream completion
 or billing guarantee.
 
 The existing dependency is pinned to execution-coordinator
-`025a67e2fb08e486f661166d2ce60e33128ddbe6` (EC #264): verified annual evidence, independent exact-match API
-recovery on official outages, and correction/ambiguity fences. Reviewed
+`6ed5d50f7502057278a577b946f92c8021141dbe` (EC #265): verified annual evidence, independent exact-match API
+recovery on official outages, and correction/ambiguity fences. An observed
+external schedule conflict or unknown government notice stays unresolved
+until verified central recovery, even when a later API response matches. Reviewed
 immutable correction receipts prevent older annual evidence from reviving
 holiday exemptions across restarts; initial receipts are empty. Positive
 observations and expiry are not renewed by a negative-only proposal.
-Arbitrary partial-amendment interpretation and automatic protected
-publication remain unaccepted. Existing independent billing,
+Explicit dates in the documented 2019 Labour Day and 2020 Spring Festival
+partial-notice forms are review metadata only. Arbitrary partial-amendment
+interpretation and automatic protected publication remain unaccepted. Existing independent billing,
 qualification, budget, authorization and formal Gate decisions are unchanged.
 No live paid call or deployment is asserted. See EC #235 and devflow #1276/#1281.
 
