@@ -169,6 +169,17 @@ class ProviderDispatcher(ModelProvider):
         # RAM after a persistence failure.
         self.audits.append(entry)
 
+    def _confirm_no_send(self, request: ModelRequest, selection: RouteSelection,
+                         reservation: DispatchReservation, intent_key: str | None,
+                         *, category: str, message: str) -> None:
+        """Close a reservation only when the concrete provider was not entered."""
+        self.control.release(reservation)
+        self._intent(intent_key, status="confirmed_failed", result={
+            "provider_id": selection.provider_id, "resource_id": selection.resource_id,
+            "error_category": category, "message": message,
+        })
+        self._record_audit(request, selection, category, intent_key, details={"category": category})
+
     def _handle_late_completion(
         self,
         request: ModelRequest,
@@ -388,10 +399,19 @@ class ProviderDispatcher(ModelProvider):
             try:
                 self._intent(intent_key, status="dispatching", result={"provider_id": selection.provider_id, "resource_id": selection.resource_id})
             except Exception as exc:
-                self.control.release(reservation)
-                self._intent(intent_key, status="confirmed_failed", result={"provider_id": selection.provider_id, "resource_id": selection.resource_id, "error_category": "lease_lost", "message": str(exc)})
-                self._record_audit(request, selection, "lease_lost", intent_key, details={"category": "lease_lost"})
+                self._confirm_no_send(request, selection, reservation, intent_key,
+                                      category="lease_lost", message=str(exc))
                 raise ProviderError("provider dispatch rejected by stale lease", category="lease_lost", retryable=True) from exc
+            # The reservation and durable intent do not authorize a later
+            # start after the timing boundary. Recheck before handing off to
+            # the provider, and close a proven no-send outcome on denial.
+            if selection.provider_id == "deepseek" and callable(ensure_selection_allowed):
+                try:
+                    ensure_selection_allowed(request, selection)
+                except DispatchDenied as exc:
+                    self._confirm_no_send(request, selection, reservation, intent_key,
+                                          category=exc.category, message=str(exc))
+                    raise
             try:
                 lease_guard = self._active_lease_guard()
                 if lease_guard is not None:
@@ -402,21 +422,9 @@ class ProviderDispatcher(ModelProvider):
                 # entered by this worker.  Close the reservation as a
                 # confirmed no-charge outcome and leave an auditable terminal
                 # intent instead of reporting an external ambiguity.
-                self.control.release(reservation)
-                self._intent(intent_key, status="confirmed_failed", result={"provider_id": selection.provider_id, "resource_id": selection.resource_id, "error_category": "lease_lost", "message": str(exc)})
-                self._record_audit(request, selection, "lease_lost", intent_key, details={"category": "lease_lost"})
+                self._confirm_no_send(request, selection, reservation, intent_key,
+                                      category="lease_lost", message=str(exc))
                 raise ProviderError("provider dispatch rejected by stale lease", category="lease_lost", retryable=True) from exc
-            # The reservation and durable intent do not authorize a later
-            # start after the timing boundary. Recheck before handing off to
-            # the provider, and close a proven no-send outcome on denial.
-            if selection.provider_id == "deepseek" and callable(ensure_selection_allowed):
-                try:
-                    ensure_selection_allowed(request, selection)
-                except DispatchDenied as exc:
-                    self.control.release(reservation)
-                    self._intent(intent_key, status="confirmed_failed", result={"provider_id": selection.provider_id, "resource_id": selection.resource_id, "error_category": exc.category, "message": str(exc)})
-                    self._record_audit(request, selection, exc.category, intent_key, details={"category": exc.category})
-                    raise
             try:
                 execute = self._execution_callback.get()
                 if execute is not None:
