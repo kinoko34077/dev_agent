@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol, TYPE_CHECKING
+from typing import Callable, Protocol, TYPE_CHECKING
 
 from ..domain.execution import ExecutionRequirement
 from ..domain.protocol import ModelRequest, ModelResponse
@@ -13,7 +13,7 @@ from .router import EffectiveRouteDecision, NoRoute, ResourceRouter, RouteReques
 from .quota_policy import classify_provider_error
 from .ledger import unknown_quota_wake_reason
 if TYPE_CHECKING:
-    from .deepseek_pricing import DeepSeekPricingGuard
+    from .deepseek_pricing import DeepSeekPricingDecision, DeepSeekPricingGuard
     from kinotch_time_policy.runtime import DeepSeekTimePolicy
 
 
@@ -107,8 +107,14 @@ class ResourceControlPlane:
         self._maintenance = False
         if deepseek_pricing_guard is not None and deepseek_start_policy is not None:
             raise ValueError("choose one DeepSeek timing entry")
-        self._deepseek_pricing_guard = deepseek_pricing_guard
-        self._deepseek_start_policy = deepseek_start_policy
+        # Resolve the host-selected mode once, rather than branch on every request.
+        self._deepseek_decide: Callable[[ModelRequest], DeepSeekPricingDecision] | None = None
+        if deepseek_start_policy is not None:
+            self._deepseek_decide = lambda request: deepseek_start_policy.evaluate_start()
+        elif deepseek_pricing_guard is not None:
+            self._deepseek_decide = lambda request: deepseek_pricing_guard.evaluate(
+                duration_seconds=request.metadata.get("deepseek_request_window_seconds"),
+            )
 
     def set_maintenance(self, enabled: bool) -> None:
         self._maintenance = bool(enabled)
@@ -238,21 +244,14 @@ class ResourceControlPlane:
         billing_mode = metadata.get("billing_mode")
         if billing_mode == "free_fixed" or metadata.get("no_charge_guaranteed") is True:
             return
-        guard = self._deepseek_pricing_guard
-        start_policy = self._deepseek_start_policy
-        if guard is None and start_policy is None:
+        decide = self._deepseek_decide
+        if decide is None:
             raise DispatchDenied(
                 "deepseek_pricing_calendar_unavailable",
                 "DeepSeek direct billing calendar is unavailable; dispatch is blocked",
                 wake_reason="deepseek_pricing_calendar_unavailable",
             )
-        # Provisional mode is selected by host composition, never request metadata.
-        if start_policy is not None:
-            decision = start_policy.evaluate_start()
-        else:
-            decision = guard.evaluate(
-                duration_seconds=request.metadata.get("deepseek_request_window_seconds"),
-            )
+        decision = decide(request)
         if not decision.allowed:
             wake_at = decision.next_safe_at.timestamp() if decision.next_safe_at is not None else None
             raise DispatchDenied(
