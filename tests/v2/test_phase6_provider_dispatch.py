@@ -489,7 +489,8 @@ def test_dispatcher_does_not_accept_provider_response_without_observed_cost(tmp_
 
 
 
-def test_deepseek_cutoff_after_reservation_is_confirmed_no_send(tmp_path, monkeypatch):
+@pytest.mark.parametrize("fault", [False, True])
+def test_deepseek_cutoff_after_reservation_is_confirmed_no_send(tmp_path, monkeypatch, fault):
     """Real dispatch journal and budget, canonical adapter, no model transport."""
     from datetime import datetime, timedelta, timezone
     from kinotch_time_policy.calendar import HolidayCalendar
@@ -536,17 +537,25 @@ def test_deepseek_cutoff_after_reservation_is_confirmed_no_send(tmp_path, monkey
             mark(reservation)
             clock[0] = cutoff
         monkeypatch.setattr(control, "mark_dispatching", cross_cutoff)
+        if fault:
+            evaluate = policy.evaluate_start
+            def fail_after_reserve():
+                if clock[0] >= cutoff:
+                    raise OSError("synthetic acquisition failure")
+                return evaluate()
+            monkeypatch.setattr(policy, "evaluate_start", fail_after_reserve)
+        expected = "deepseek_pricing_check_failed" if fault else "deepseek_peak_pricing_blocked"
         request = ModelRequest(task_id="00000000-0000-0000-0000-000000000092",
                                messages=[{"role":"user","content":"test"}])
         with SQLiteStateStore(tmp_path / "cutoff-state.sqlite3") as store:
             dispatcher.bind_runtime(state_store=store)
             with pytest.raises(DispatchDenied) as denied:
                 dispatcher.request(request)
-            assert denied.value.category == "deepseek_peak_pricing_blocked"
+            assert denied.value.category == expected
             intent = store.get_effect_intent(f"provider:{request.request_id}:direct")
             assert intent["status"] == "confirmed_failed"
         assert calls == []
         assert ledger.reservation_totals()["active_reservations"] == 0
-        assert dispatcher.audits[-1].outcome == "deepseek_peak_pricing_blocked"
+        assert dispatcher.audits[-1].outcome == expected
     finally:
         ledger.close()
