@@ -450,6 +450,18 @@ def open_components(
             )
             providers.append(provider)
 
+        # Construct once per Operation, only for a configured DeepSeek binding.
+        # Missing optional installation leaves the existing direct route blocked.
+        # This does not grant qualification, budget or paid-execution authority.
+        deepseek_start_policy = None
+        if any(binding.provider_id == "deepseek" for binding in runtime_bindings):
+            try:
+                from kinotch_time_policy.runtime import DeepSeekTimePolicy
+            except ImportError:
+                _LOGGER.warning("Shared DeepSeek timing package unavailable; direct billing remains blocked")
+            else:
+                deepseek_start_policy = DeepSeekTimePolicy()
+
         resource_control = ResourceControlPlane(
             ResourceRouter(
                 ledger,
@@ -458,6 +470,7 @@ def open_components(
                 proposal_candidate_identities=proposal_candidate_identities,
             ),
             BudgetGovernor(ledger),
+            deepseek_start_policy=deepseek_start_policy,
         )
         dispatcher = ProviderDispatcher(ProviderRegistry(providers), resource_control)
         intelligence_routing = config.provider_pool is not None or config.provider_id != "fake"

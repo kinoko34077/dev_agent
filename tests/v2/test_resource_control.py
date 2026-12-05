@@ -1,7 +1,11 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
+from kinotch_time_policy.evidence import _attach
+from kinotch_time_policy.runtime import DeepSeekTimePolicy
+from kinotch_time_policy.official import PricingEvidenceCache, OfficialPage
+from kinotch_time_policy.calendar import HolidayCalendar
 
 from src.dev_agent.domain.protocol import ModelRequest, ModelResponse
 from src.dev_agent.resources.budget import BudgetAuthority, BudgetGovernor, BudgetPolicy
@@ -267,12 +271,13 @@ def test_deepseek_peak_pricing_guard_blocks_before_budget_reservation(tmp_path):
         )
         ledger.observe("deepseek-account", available=1, health="healthy")
         BudgetAuthority.configure(ledger, BudgetPolicy(hard_cap_minor=100, recovery_reserve_minor=0))
-        guard = DeepSeekPricingGuard(
-            DeepSeekPricingCalendar(
+        evidence = DeepSeekPricingCalendar(
                 source_url="https://api-docs.deepseek.com/quick_start/pricing/",
                 observed_at=datetime(2026, 11, 2, tzinfo=timezone.utc),
                 expires_at=datetime(2026, 11, 9, tzinfo=timezone.utc),
-            ),
+        )
+        guard = DeepSeekPricingGuard(
+            _attach(evidence, "pricing-terms", evidence._evidence_key()),
             now=lambda: datetime(2026, 11, 2, 1, 30, tzinfo=timezone.utc),
         )
         control = ResourceControlPlane(ResourceRouter(ledger), BudgetGovernor(ledger), deepseek_pricing_guard=guard)
@@ -295,6 +300,42 @@ def test_deepseek_peak_pricing_guard_blocks_before_budget_reservation(tmp_path):
             control.ensure_selection_allowed(request, selection)
 
         assert denied.value.category == "deepseek_peak_pricing_blocked"
+        assert ledger.reservation_totals()["active_reservations"] == 0
+    finally:
+        ledger.close()
+
+
+def test_provisional_shared_policy_is_host_selected_and_preserves_free_fixed(tmp_path):
+    ledger, _ = _control(tmp_path)
+    try:
+        clock = [datetime(2026, 11, 2, 0, 44, 59, tzinfo=timezone.utc)]
+        terms = ("Peak hours are 01:00 - 04:00 and 06:00 - 10:00 UTC, "
+                 "Monday through Friday, excluding Chinese public holidays. "
+                 "All other hours are off-peak, including weekends and Chinese public holidays in full.")
+        def fetch(url):
+            page = OfficialPage(url, terms, clock[0], "a"*64)
+            return _attach(page, "official-page", page._evidence_key())
+        policy = DeepSeekTimePolicy(now=lambda: clock[0],
+            pricing=PricingEvidenceCache(now=lambda: clock[0], fetch=fetch),
+            holidays=HolidayCalendar(now=lambda: clock[0]))
+        control = ResourceControlPlane(ResourceRouter(ledger), BudgetGovernor(ledger),
+                                       deepseek_start_policy=policy)
+        for rid, mode in (("direct", "metered"), ("free", "free_fixed")):
+            ledger.register_resource(rid, provider_id="deepseek", native_unit="request",
+                                     capacity=1, capabilities=["text"], cost_minor=0,
+                                     metadata={"billing_mode": mode})
+        request = ModelRequest(task_id=str(uuid4()), messages=[{"role":"user","content":"test"}])
+        def selection(rid):
+            return RouteSelection(resource_id=rid, provider_id="deepseek",
+                                  native_unit="request", estimated_cost_minor=0, price_currency="JPY")
+        # No fabricated request-duration bound.
+        control.ensure_selection_allowed(request, selection("direct"))
+        clock[0] += timedelta(seconds=1)
+        with pytest.raises(DispatchDenied) as denied:
+            control.ensure_selection_allowed(request, selection("direct"))
+        assert denied.value.category == "deepseek_peak_pricing_blocked"
+        assert denied.value.wake_at == datetime(2026, 11, 2, 4, tzinfo=timezone.utc).timestamp()
+        control.ensure_selection_allowed(request, selection("free"))
         assert ledger.reservation_totals()["active_reservations"] == 0
     finally:
         ledger.close()
