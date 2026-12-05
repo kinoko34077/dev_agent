@@ -32,11 +32,14 @@ holidays are off-peak. Unknown holidays keep weekday restrictions; missing
 pricing evidence denies. The 15-minute cutoff is not an upstream completion
 or billing guarantee.
 
-PR #204 updates the existing dependency to execution-coordinator
-`ce1a268c11d8e58c972eb73e581f98fd955494ff` (EC #262): verified annual evidence, independent exact-match API
-recovery on official outages, and in-process correction/ambiguity fences.
-Cross-process correction-floor persistence and interpretation of arbitrary
-partial amendments remain unaccepted. Existing independent billing,
+The existing dependency is pinned to execution-coordinator
+`025a67e2fb08e486f661166d2ce60e33128ddbe6` (EC #264): verified annual evidence, independent exact-match API
+recovery on official outages, and correction/ambiguity fences. Reviewed
+immutable correction receipts prevent older annual evidence from reviving
+holiday exemptions across restarts; initial receipts are empty. Positive
+observations and expiry are not renewed by a negative-only proposal.
+Arbitrary partial-amendment interpretation and automatic protected
+publication remain unaccepted. Existing independent billing,
 qualification, budget, authorization and formal Gate decisions are unchanged.
 No live paid call or deployment is asserted. See EC #235 and devflow #1276/#1281.
 
