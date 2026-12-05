@@ -3,3 +3,6 @@ pytest>=8,<9
 # Optional desktop credential-manager integration used by the operator smoke
 # and normal Compression composition when an OS keyring entry is configured.
 keyring>=25,<26
+
+# Shared, reviewed DeepSeek time policy; exact public source revision.
+kinotch-time-policy @ git+https://github.com/kinoko34077/execution-coordinator.git@6e943ac3fb1f307d47806e445c0d6bce88df6384#subdirectory=packages/kinotch-time-policy
