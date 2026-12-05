@@ -5,4 +5,4 @@ pytest>=8,<9
 keyring>=25,<26
 
 # Shared, reviewed DeepSeek time policy; exact public source revision.
-kinotch-time-policy @ git+https://github.com/kinoko34077/execution-coordinator.git@6e943ac3fb1f307d47806e445c0d6bce88df6384#subdirectory=packages/kinotch-time-policy
+kinotch-time-policy @ git+https://github.com/kinoko34077/execution-coordinator.git@253cbbfc7f7c2b2cb2c0a1f40bd866303ffdb8e7#subdirectory=packages/kinotch-time-policy
