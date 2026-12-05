@@ -4,6 +4,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from kinotch_time_policy.evidence import _attach
+
 from src.dev_agent.resources.deepseek_pricing import (
     DeepSeekPricingCalendar,
     DeepSeekPricingGuard,
@@ -11,11 +13,12 @@ from src.dev_agent.resources.deepseek_pricing import (
 
 
 def _calendar(*, observed_at: str = "2026-11-02T00:00:00+00:00", expires_at: str = "2026-11-09T00:00:00+00:00") -> DeepSeekPricingCalendar:
-    return DeepSeekPricingCalendar(
+    evidence = DeepSeekPricingCalendar(
         source_url="https://api-docs.deepseek.com/quick_start/pricing/",
         observed_at=datetime.fromisoformat(observed_at),
         expires_at=datetime.fromisoformat(expires_at),
     )
+    return _attach(evidence, "pricing-terms", evidence._evidence_key())
 
 
 def test_off_peak_interval_is_allowed_only_with_current_verified_calendar():
@@ -137,5 +140,6 @@ def test_clock_is_sampled_once_and_date_overflow_is_denied():
     assert calls == [now]
     near_max = datetime.max.replace(tzinfo=timezone.utc) - timedelta(seconds=1)
     cal = DeepSeekPricingCalendar(_calendar().source_url, near_max - timedelta(days=1), datetime.max.replace(tzinfo=timezone.utc))
+    _attach(cal, "pricing-terms", cal._evidence_key())
     guard = DeepSeekPricingGuard(cal, now=lambda: near_max)
     assert guard.evaluate(duration_seconds=2).reason_code == "deepseek_request_window_unknown"
