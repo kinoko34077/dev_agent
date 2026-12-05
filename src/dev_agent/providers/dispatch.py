@@ -406,6 +406,17 @@ class ProviderDispatcher(ModelProvider):
                 self._intent(intent_key, status="confirmed_failed", result={"provider_id": selection.provider_id, "resource_id": selection.resource_id, "error_category": "lease_lost", "message": str(exc)})
                 self._record_audit(request, selection, "lease_lost", intent_key, details={"category": "lease_lost"})
                 raise ProviderError("provider dispatch rejected by stale lease", category="lease_lost", retryable=True) from exc
+            # The reservation and durable intent do not authorize a later
+            # start after the timing boundary. Recheck before handing off to
+            # the provider, and close a proven no-send outcome on denial.
+            if selection.provider_id == "deepseek" and callable(ensure_selection_allowed):
+                try:
+                    ensure_selection_allowed(request, selection)
+                except DispatchDenied as exc:
+                    self.control.release(reservation)
+                    self._intent(intent_key, status="confirmed_failed", result={"provider_id": selection.provider_id, "resource_id": selection.resource_id, "error_category": exc.category, "message": str(exc)})
+                    self._record_audit(request, selection, exc.category, intent_key, details={"category": exc.category})
+                    raise
             try:
                 execute = self._execution_callback.get()
                 if execute is not None:
