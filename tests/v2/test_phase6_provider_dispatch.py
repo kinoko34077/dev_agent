@@ -487,3 +487,66 @@ def test_dispatcher_does_not_accept_provider_response_without_observed_cost(tmp_
     assert ledger.reservation_row(next(iter(ledger.connection.execute("SELECT reservation_id FROM budget_reservations").fetchone()))) ["status"] == "unknown"
 
 
+
+
+def test_deepseek_cutoff_after_reservation_is_confirmed_no_send(tmp_path, monkeypatch):
+    """Real dispatch journal and budget, canonical adapter, no model transport."""
+    from datetime import datetime, timedelta, timezone
+    from kinotch_time_policy.calendar import HolidayCalendar
+    from kinotch_time_policy.evidence import _attach
+    from kinotch_time_policy.official import OfficialPage, PricingEvidenceCache
+    from kinotch_time_policy.runtime import DeepSeekTimePolicy
+    from src.dev_agent.providers.factory import ProviderDefinition, ProviderFactory
+    from src.dev_agent.resources.router import RouteSelection
+
+    cutoff = datetime(2026, 11, 2, 0, 45, tzinfo=timezone.utc)
+    clock = [cutoff - timedelta(seconds=1)]
+    terms = ("Peak hours are 01:00 - 04:00 and 06:00 - 10:00 UTC, "
+             "Monday through Friday, excluding Chinese public holidays. "
+             "All other hours are off-peak, including weekends and Chinese public holidays in full.")
+    def fetch(url):
+        page = OfficialPage(url, terms, clock[0], "a"*64)
+        return _attach(page, "official-page", page._evidence_key())
+    policy = DeepSeekTimePolicy(now=lambda: clock[0],
+        pricing=PricingEvidenceCache(now=lambda: clock[0], fetch=fetch),
+        holidays=HolidayCalendar(now=lambda: clock[0]))
+    ledger = ResourceLedger(tmp_path / "cutoff-resources.sqlite3")
+    try:
+        ledger.register_resource("direct", provider_id="deepseek", native_unit="request",
+            capacity=10, capabilities=["text"], cost_minor=1, price_currency="JPY",
+            metadata={"billing_authority":"trusted_catalog", "billing_mode":"metered",
+                      "overage_policy":"hard_stop", "no_charge_guaranteed":False})
+        ledger.observe("direct", available=10, health="healthy")
+        control = ResourceControlPlane(ResourceRouter(ledger),
+            _governor(ledger, BudgetPolicy(hard_cap_minor=20, recovery_reserve_minor=0)),
+            deepseek_start_policy=policy)
+        provider = ProviderFactory().create(ProviderDefinition("deepseek", "deepseek-chat"))
+        calls = []
+        def prohibited(*args):
+            calls.append("provider")
+            pytest.fail("provider entered after cutoff")
+        monkeypatch.setattr(type(provider), "request", prohibited)
+        dispatcher = ProviderDispatcher(ProviderRegistry([provider]), control)
+        selection = RouteSelection("direct", "deepseek", "request", 1, "JPY",
+                                  model_id="deepseek-chat")
+        # Isolate timing from account qualification; production routing is unchanged.
+        monkeypatch.setattr(dispatcher, "_selection", lambda *args: selection)
+        mark = control.mark_dispatching
+        def cross_cutoff(reservation):
+            mark(reservation)
+            clock[0] = cutoff
+        monkeypatch.setattr(control, "mark_dispatching", cross_cutoff)
+        request = ModelRequest(task_id="00000000-0000-0000-0000-000000000092",
+                               messages=[{"role":"user","content":"test"}])
+        with SQLiteStateStore(tmp_path / "cutoff-state.sqlite3") as store:
+            dispatcher.bind_runtime(state_store=store)
+            with pytest.raises(DispatchDenied) as denied:
+                dispatcher.request(request)
+            assert denied.value.category == "deepseek_peak_pricing_blocked"
+            intent = store.get_effect_intent(f"provider:{request.request_id}:direct")
+            assert intent["status"] == "confirmed_failed"
+        assert calls == []
+        assert ledger.reservation_totals()["active_reservations"] == 0
+        assert dispatcher.audits[-1].outcome == "deepseek_peak_pricing_blocked"
+    finally:
+        ledger.close()
