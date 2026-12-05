@@ -412,6 +412,12 @@ class ProviderDispatcher(ModelProvider):
                     self._confirm_no_send(request, selection, reservation, intent_key,
                                           category=exc.category, message=str(exc))
                     raise
+                except Exception as exc:
+                    denied = DispatchDenied("deepseek_pricing_check_failed",
+                                            "DeepSeek timing check failed before provider entry")
+                    self._confirm_no_send(request, selection, reservation, intent_key,
+                                          category=denied.category, message=str(denied))
+                    raise denied from exc
             try:
                 lease_guard = self._active_lease_guard()
                 if lease_guard is not None:
