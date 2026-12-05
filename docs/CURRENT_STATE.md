@@ -20,6 +20,26 @@ Gate authority; durable historical evidence remains in Issues, PRs, CI, and
 | Current supporting work | PRs #150, #152, #153, and #155 / Issue #146 preserve deterministic Worker-feasibility blockers, expose bounded Host evidence to the upper planner, and provide an exact-source read-only reframe handoff without treating feasibility as a model failure. PRs #163/#166 / Issue #81 connect exact no-charge proposal candidates to the existing runtime and protect billing/capability boundaries. W1/W6 remain partial/unverified; the wider Phase 8 objective remains owned by #11 and is not promoted by these non-Gate changes. Current operational routing is projected by devflow Control #15 and owning Issues #127/#146. |
 | Current source of truth | [`spec/v2/GATE_STATUS.json`](../spec/v2/GATE_STATUS.json), exact-head CI, owning Issues/PRs, and bounded Evidence files |
 
+### 2026-12-05 Shared DeepSeek holiday and start-time policy
+
+The existing Operation/ResourceControlPlane/ProviderDispatcher path uses the
+common `kinotch-time-policy` package through PR #202. The earlier standalone
+strict guard remains available through the compatibility import; the normal
+DeepSeek paid start decision uses the user-approved provisional cutoff.
+On ordinary weekdays new starts are blocked in UTC [00:45,04:00) and
+[05:45,10:00); weekends (including makeup workdays) and verified Chinese
+holidays are off-peak. Unknown holidays keep weekday restrictions; missing
+pricing evidence denies. The 15-minute cutoff is not an upstream completion
+or billing guarantee.
+
+PR #204 updates the existing dependency to execution-coordinator
+`ce1a268c11d8e58c972eb73e581f98fd955494ff` (EC #262): verified annual evidence, independent exact-match API
+recovery on official outages, and in-process correction/ambiguity fences.
+Cross-process correction-floor persistence and interpretation of arbitrary
+partial amendments remain unaccepted. Existing independent billing,
+qualification, budget, authorization and formal Gate decisions are unchanged.
+No live paid call or deployment is asserted. See EC #235 and devflow #1276/#1281.
+
 ### 2026-11-04 #81 no-charge runtime and external benchmark status — integrated
 
 - PR #163 (`04df8aa`) connects exact current no-charge candidates to existing
