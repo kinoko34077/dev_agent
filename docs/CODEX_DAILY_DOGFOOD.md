@@ -1,7 +1,6 @@
 # Codex Daily Dogfood Runbook
 
-このRunbookは、既存のCommander・Supervisor・DevFarm・Free Workerを、通常の開発で
-繰り返し使うための短い操作手順である。新しいScheduler、Task state machine、retry
+このRunbookは、[目的正本](requirements/multi-free-provider/01-purpose-and-operating-model.md)に基づき、DA固有のCommander・Supervisor・DevFarm・Free Workerを必要とする開発に適用する短い操作手順である。既存の外部実行経路で同等の成果・保証が得られるTaskにはDA経由や別Planの作成を要求しない。新しいScheduler、Task state machine、retry
 frameworkは追加しない。Local Operation runtime coordinatorは既存Operation loopを
 foregroundで生かす薄いprocess boundaryであり、Task scheduling authorityを持つdaemon
 ではない。Compression Serviceは固定payload最適化として明示的に
@@ -42,7 +41,7 @@ dev_agentの日常運用で、現行ロードマップの次を進めて。
 ただしG6O1には触らない。
 ```
 
-Codexは次の順でpreflightし、決定可能なファイル・テスト・WorkerをHumanへ聞き返さない。
+DAの経路が必要な場合、Codexは次の順でpreflightし、決定可能なファイル・テスト・WorkerをHumanへ聞き返さない。
 
 1. branch / HEAD / dirty state
 2. `docs/CURRENT_STATE.md`
