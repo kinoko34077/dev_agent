@@ -76,10 +76,7 @@ constraint.
 
 ## 5. Degraded execution and continuity
 
-Use the existing Operation, ResourceRouter, Queue/Wait-Wake, ResourceLedger,
-DevFarm, Commander/Supervisor, Host Verification, Reviewer, Repair, and
-Recovery paths. Do not add a parallel scheduler, router, state store, budget
-authority, model catalog, goal database, or approval authority.
+Apply the [purpose and operating model](../multi-free-provider/01-purpose-and-operating-model.md) and adopted #127 policy. Prefer existing authorized cross-repository execution paths when they meet the task's required guarantees. Use the existing Operation, ResourceRouter, Queue/Wait-Wake, ResourceLedger, DevFarm, Commander/Supervisor, Host Verification, Reviewer, Repair, and Recovery paths for DA-specific needs, not as mandatory hops for every task. Keep cross-repository Claim/Lease distinct from internal attempt, effect, verification, and recovery state. Do not add a parallel scheduler, router, state store, budget authority, model catalog, goal database, or approval authority. Existing DA execution contracts remain binding whenever DA is used; moving an execution path requires equivalent guarantees and recoverability.
 
 When a task cannot advance, record a typed cause, affected scope, owner, smallest
 authorized next action, and objective wake condition in its existing durable
@@ -91,10 +88,7 @@ replay an UNKNOWN external effect.
 
 ## 6. Outcome evidence
 
-Only Host-checked results and the existing explicit acceptance/integration
-record may count as accepted work. Record task class, exact binding/model,
-source revision, attempt/effect identity, verification result, rework, and
-accepted outcome through existing durable Task/Operation/DevFarm records.
+Only independently checked results with the applicable explicit acceptance/integration record may count as accepted work. DA proposals retain mandatory Host Verification. Record relevant task class, exact binding/model, source revision, attempt/effect identity, verification result, rework, and accepted outcome in the existing authoritative execution and acceptance records; reference them rather than copying them into a second owner. A purely deterministic task needs no fabricated model identity.
 Use these outcomes as task-specific advisory evidence only after their
 provenance is verified. A model's own success claim or agreement between
 correlated models is not independent evidence. Do not promote an unverified
@@ -109,6 +103,6 @@ proposal into qualification or production tier evidence.
 | Output acceptance | Low/unknown-quality output that fails contract/tests cannot be integrated or promoted | Host Verification/review/integration record |
 | Continuity | Blocked task is durably parked; independent authorized work completes; wake/restart does not duplicate effects | Operation/Queue restart and concurrency regression |
 | Bounded adaptation | Retry, decomposition, review, and repair stop at finite limits and respond to a concrete failure class | Attempt and recovery records |
-| Real use | At least one actual low/uncertain-quality model-assisted useful change reaches Host Verification and explicit acceptance | Distinct real Provider/Worker evidence; simulated tests reported separately |
+| Real use of DA weak-model compensation (when needed) | An actual goal-relevant low/uncertain-quality model-assisted change reaches Host Verification and explicit acceptance; do not force model use for deterministic or already-satisfied tasks | Distinct real Provider/Worker evidence; simulated tests reported separately |
 | Formal acceptance | No implication that this work satisfies Phase 8 | #65/#11 remain authoritative |
 
