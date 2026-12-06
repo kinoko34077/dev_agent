@@ -11,10 +11,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from scripts.devfarm_contracts import FULL_WORKER_OUTPUT_MODE, LOCALIZED_FILE_EDIT_MODE, WORKER_OUTPUT_MODES
 from scripts.devfarm_errors import DevFarmError
 
 
-_OUTPUT_MODES = frozenset({"full_result", "minimal_file_replacement", "localized_file_edit"})
 _FAILURE_CLASSES = frozenset(
     {
         "FORMAT_PATCH",
@@ -94,8 +94,8 @@ def _current_mode(manifest: Mapping[str, Any], explicit: str | None) -> str:
         if isinstance(contract, Mapping):
             candidate = contract.get("mode")
     if candidate is None:
-        candidate = "full_result"
-    if not isinstance(candidate, str) or candidate not in _OUTPUT_MODES:
+        candidate = FULL_WORKER_OUTPUT_MODE
+    if not isinstance(candidate, str) or candidate not in WORKER_OUTPUT_MODES:
         raise DevFarmError("current_output_mode is unsupported")
     return candidate
 
@@ -154,11 +154,11 @@ def select_worker_compensation(
 
     if failure == "FORMAT_PATCH":
         if code == "WORKER_OUTPUT_TRUNCATED":
-            if existing and mode != "localized_file_edit":
+            if existing and mode != LOCALIZED_FILE_EDIT_MODE:
                 return WorkerCompensation(
                     action="switch_output_mode",
                     reason_code="truncated_existing_source_contract",
-                    output_mode="localized_file_edit",
+                    output_mode=LOCALIZED_FILE_EDIT_MODE,
                     expected_output_chars=_DEFAULT_LOCALIZED_OUTPUT_CHARS,
                     context_hints=(
                         "reduce_optional_metadata",
@@ -177,11 +177,11 @@ def select_worker_compensation(
                 ),
                 reframe_required=True,
             )
-        if existing and mode != "localized_file_edit":
+        if existing and mode != LOCALIZED_FILE_EDIT_MODE:
             return WorkerCompensation(
                 action="switch_output_mode",
                 reason_code="format_existing_source_contract",
-                output_mode="localized_file_edit",
+                output_mode=LOCALIZED_FILE_EDIT_MODE,
                 expected_output_chars=_DEFAULT_LOCALIZED_OUTPUT_CHARS,
                 context_hints=("exact_line_anchor", "expected_lines", "host_generated_diff"),
             )
@@ -199,7 +199,7 @@ def select_worker_compensation(
         return WorkerCompensation(
             action="switch_output_mode",
             reason_code="syntax_or_line_shape_existing_source",
-            output_mode="localized_file_edit",
+            output_mode=LOCALIZED_FILE_EDIT_MODE,
             expected_output_chars=_DEFAULT_LOCALIZED_OUTPUT_CHARS,
             context_hints=("host_failure_category", "exact_line_anchor", "independent_test_required"),
         )
