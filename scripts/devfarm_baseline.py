@@ -16,7 +16,7 @@ from pathlib import Path
 import re
 from typing import Any
 
-from scripts.devfarm_contracts import parse_host_test_command
+from scripts.devfarm_contracts import WORKER_OUTPUT_MODES, parse_host_test_command
 from scripts.devfarm_errors import DevFarmError
 from scripts.devfarm_artifacts import list_verification_records
 from scripts.devfarm_repository import read_bounded_json, repository_path
@@ -36,7 +36,6 @@ _TASK_CLASSES = frozenset(
     }
 )
 _EVIDENCE_CLASSES = frozenset({"fresh_runtime", "historical_replay", "synthetic_fixture"})
-_OUTPUT_MODES = frozenset({"full_result", "minimal_file_replacement", "localized_file_edit"})
 _PATH_MAX = 512
 _TEXT_MAX = 4_000
 
@@ -149,7 +148,7 @@ class BaselineFixture:
                 raise BaselineError(f"invalid fixture test command: {command}") from exc
         providers = _strings(value.get("approved_provider_ids"), "approved_provider_ids")
         output_modes = _strings(value.get("output_modes"), "output_modes")
-        if any(mode not in _OUTPUT_MODES for mode in output_modes):
+        if any(mode not in WORKER_OUTPUT_MODES for mode in output_modes):
             raise BaselineError("output_modes contains an unsupported mode")
         if not output_modes:
             raise BaselineError("output_modes must not be empty")
