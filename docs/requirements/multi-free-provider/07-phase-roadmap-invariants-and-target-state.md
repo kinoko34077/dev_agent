@@ -2,6 +2,8 @@
 
 対象: 添付要件定義書 §34–42
 
+本章はDA固有の正式Phase受入と既存技術境界を扱う。[目的正本](01-purpose-and-operating-model.md)・[#127採用方針](https://github.com/kinoko34077/dev_agent/issues/127)により、正式Phaseの順序は必要となった当該レーンの条件であり、通常の許可済み開発・既存外部基盤の利用を一律待機させる条件ではない。実需要がない将来機能は保留する。#65/#11の正式R9・保護Gate、既存安全・権限条件は変更しない。
+
 ## 34. Phase 6の位置付け
 
 現行Phase 6は基盤・運用hardeningの完了段階であり、「失敗している状態」と扱わない。
@@ -34,7 +36,7 @@ artifactを保持する。これはPhase 6全体のGateを変更せず、Provide
 
 ## 36. Phase 7 entry conditions
 
-Phase 7へ進む前に、Phase 6全体のAND条件を満たす。個別GateのVERIFIEDを、無関係なlive ProviderやRecovery条件で混ぜない。
+正式Phase 7の受入へ進む前に、Phase 6全体のAND条件を満たす。個別GateのVERIFIEDを、無関係なlive ProviderやRecovery条件で混ぜない。
 
 Phase 7の候補条件:
 
@@ -101,7 +103,7 @@ Worker/run固有のExecutionContext、ToolRuntime binding、lease proofを共有
 
 ## 41. Implementation order
 
-要件移行後の推奨順序は次のとおり。
+以下はDA固有機能が必要な場合の技術上の依存・旧移行順序である。各項目の必要性を先に再検証し、全項目の完成を一般開発の前提にしない。
 
 1. ProviderRegistry/Dispatcherの既存境界を確認する。完了。
 2. Provider contractとcapabilityを狭く固定する。
@@ -117,7 +119,7 @@ Worker/run固有のExecutionContext、ToolRuntime binding、lease proofを共有
 
 ## 42. Target state
 
-将来のtarget flowは次のように整理する。
+DAが直接Provider/AgentBackendを実行する場合のtarget flowは次のように整理する。外部の既存実行経路までこの内部経路を強制しない。
 
 Controller -> ProviderDispatcher -> ProviderRegistry -> ResourceControlPlane/Router -> Budget/Quota -> Concrete Provider/AgentBackend -> durable audit/reconciliation
 

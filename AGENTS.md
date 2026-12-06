@@ -26,7 +26,7 @@ boundaries. Do not add a parallel production scheduler or Agent framework.
 
 - Codex owns decomposition, dependency DAG, ownership, review, integration,
   conflict resolution, full regression, and evidence/doc synchronization.
-- For every non-trivial development goal, Codex first records task
+- For non-trivial development goals using DA Commander/DevFarm, Codex first records task
   decomposition, dependency, ownership, risk, and Worker eligibility. Narrow
   patches, focused tests, fixtures, parsers, docs, and mechanical refactors
   are Worker candidates; architecture, security, authority, budget, recovery,
@@ -57,13 +57,11 @@ Protected areas include `spec/v2/GATE_STATUS.json`, budget authority,
 
 ## Default Daily Development Operation
 
-For non-trivial normal development, use an existing Commander Plan and the
-Supervisor path. A short request such as `現行ロードマップ進めて` is resolved
+Follow the [purpose and operating model](docs/requirements/multi-free-provider/01-purpose-and-operating-model.md) and [#127](https://github.com/kinoko34077/dev_agent/issues/127): choose an existing authorized execution path that satisfies the required outcomes and guarantees before adding or using DA-specific machinery. DA Commander/DevFarm is not mandatory for every task; when it is needed, reuse the existing Commander Plan and Supervisor path and apply their full existing contracts. Do not add a duplicate Plan or bookkeeping requirement to an adequate external route. A short request such as `現行ロードマップ進めて` is resolved
 from the standard preflight and current repository state; do not ask the Human
 for filenames, tests, or Worker choice when existing authority can decide.
 
-- Prefer narrow, qualified Free Worker tasks. Codex direct implementation is
-  an exception and keeps a concrete reason such as `protected`,
+- When DA Worker delegation is useful, prefer narrow, qualified Free Worker tasks. Within an existing DA Commander Plan, Codex direct implementation keeps a concrete reason such as `protected`,
   `cross_cutting`, `no_qualified_worker`, or `delegation_overhead`.
 - Use `python scripts/devfarm_supervisor.py run <run-id> --root .` for the
   blocking Worker wait. Do not return a turn merely because a Worker was
